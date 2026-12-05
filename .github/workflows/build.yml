@@ -5,9 +5,14 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write          # برای انتشار APK در بخش Releases
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
@@ -21,10 +26,50 @@ jobs:
           gradle-version: "8.7"
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
 
-      - name: Upload APK
+      - name: Upload APK (Artifact)
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: ARBook-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # در صورت موفقیت: APK در بخش Releases (برچسب apk-latest) قرار می‌گیرد؛ لینک ثابت دانلود
+      - name: Publish APK to Releases
+        if: success()
+        shell: bash
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ARBook-debug.apk
+          gh release delete apk-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create apk-latest ARBook-debug.apk \
+            --target "$GITHUB_SHA" \
+            --title "AR Book - آخرین APK (بیلد ${{ github.run_number }})" \
+            --notes "APK نسخهٔ debug (امضاشده با کلید debug). commit: ${GITHUB_SHA::7}"
+          gh release delete build-log --yes --cleanup-tag 2>/dev/null || true
+
+      # در صورت شکست: خلاصهٔ خطاها و لاگ کامل در Release با برچسب build-log
+      - name: Publish build log on failure
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "بیلد شمارهٔ ${{ github.run_number }} (commit ${GITHUB_SHA::7}) ناموفق بود."
+            echo
+            echo "### خطاهای اصلی"
+            echo "\`\`\`"
+            grep -nE "^e: |error:|What went wrong|Execution failed|Could not (resolve|find|get)|AAPT|Unresolved reference|FAILURE" build.log | head -60 || true
+            echo "\`\`\`"
+            echo "### انتهای لاگ"
+            echo "\`\`\`"
+            tail -n 60 build.log || true
+            echo "\`\`\`"
+          } > err.md
+          gh release delete build-log --yes --cleanup-tag 2>/dev/null || true
+          gh release create build-log build.log \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Build log (ناموفق) - بیلد ${{ github.run_number }}" \
+            --notes-file err.md
