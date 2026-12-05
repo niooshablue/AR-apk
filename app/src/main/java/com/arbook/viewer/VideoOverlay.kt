@@ -1,15 +1,13 @@
 package com.arbook.viewer
 
-import android.content.Context
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
-import android.opengl.GLES20
 import android.opengl.Matrix
 import android.util.Log
 import android.view.Surface
 
-/** پخش یک ویدیو از assets روی یک SurfaceTexture (بافت خارجی OpenGL). */
-class VideoOverlay(private val context: Context, private val assetPath: String) {
+/** پخش ویدیو از اینترنت (stream) روی یک SurfaceTexture. */
+class VideoOverlay(private val url: String) {
 
     private var texId = 0
     private var surfaceTexture: SurfaceTexture? = null
@@ -19,6 +17,10 @@ class VideoOverlay(private val context: Context, private val assetPath: String) 
     @Volatile private var frameAvailable = false
     private var prepared = false
     private var wantPlay = false
+    private var muted = false
+
+    @Volatile var error = false
+        private set
 
     var hasFrame = false
         private set
@@ -36,26 +38,38 @@ class VideoOverlay(private val context: Context, private val assetPath: String) 
         surface = sf
         try {
             val mp = MediaPlayer()
-            context.assets.openFd(assetPath).use { afd ->
-                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            }
+            mp.setDataSource(url)
             mp.setSurface(sf)
             mp.isLooping = true
             mp.setOnPreparedListener { p ->
                 synchronized(this@VideoOverlay) {
                     prepared = true
+                    applyVolume(p)
                     if (wantPlay) p.start()
                 }
             }
             mp.setOnErrorListener { _, what, extra ->
-                Log.e(TAG, "MediaPlayer error $what/$extra for $assetPath")
+                Log.e(TAG, "MediaPlayer error $what/$extra for $url")
+                error = true
                 true
             }
             mp.prepareAsync()
             player = mp
         } catch (e: Exception) {
-            Log.e(TAG, "Cannot open video $assetPath: ${e.message}")
+            Log.e(TAG, "Cannot open video $url: ${e.message}")
+            error = true
         }
+    }
+
+    private fun applyVolume(p: MediaPlayer) {
+        val v = if (muted) 0f else 1f
+        try { p.setVolume(v, v) } catch (_: Exception) {}
+    }
+
+    @Synchronized
+    fun setMuted(m: Boolean) {
+        muted = m
+        player?.let { applyVolume(it) }
     }
 
     @Synchronized

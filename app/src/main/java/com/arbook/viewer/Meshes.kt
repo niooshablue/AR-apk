@@ -1,7 +1,5 @@
 package com.arbook.viewer
 
-import android.content.Context
-import android.util.Log
 import java.io.InputStream
 import java.nio.FloatBuffer
 import kotlin.math.max
@@ -32,8 +30,6 @@ private class FloatList {
 
 object MeshFactory {
 
-    private const val TAG = "MeshFactory"
-
     private val palette = arrayOf(
         floatArrayOf(0.95f, 0.35f, 0.30f),
         floatArrayOf(0.25f, 0.65f, 0.95f),
@@ -42,16 +38,9 @@ object MeshFactory {
         floatArrayOf(0.70f, 0.45f, 0.90f)
     )
 
-    /** مدل را از assets/models/<name>.obj می‌خواند؛ اگر نبود، یک مکعب رنگی می‌سازد. */
-    fun load(context: Context, name: String): Mesh {
-        val color = palette[Math.floorMod(name.hashCode(), palette.size)]
-        return try {
-            context.assets.open("models/$name.obj").use { parseObj(it, color) }
-        } catch (e: Exception) {
-            Log.w(TAG, "OBJ '$name' not loaded (${e.message}); using procedural cube")
-            procedural()
-        }
-    }
+    /** رنگ مدل بر اساس کلید (آدرس) انتخاب می‌شود. */
+    fun parse(input: InputStream, colorKey: String): Mesh =
+        parseObj(input, palette[Math.floorMod(colorKey.hashCode(), palette.size)])
 
     private fun parseObj(input: InputStream, color: FloatArray): Mesh {
         val pos = ArrayList<FloatArray>()
@@ -134,26 +123,5 @@ object MeshFactory {
             v[i + 2] = (v[i + 2] - cz) / size
             i += s
         }
-    }
-
-    /** مکعب رنگی پیش‌فرض (وقتی فایل OBJ پیدا نشود) */
-    private fun procedural(): Mesh {
-        val out = FloatList()
-        fun quad(p: Array<FloatArray>, n: FloatArray, c: FloatArray) {
-            for (i in intArrayOf(0, 1, 2, 0, 2, 3)) {
-                out.add(p[i][0]); out.add(p[i][1]); out.add(p[i][2])
-                out.add(n[0]); out.add(n[1]); out.add(n[2])
-                out.add(c[0]); out.add(c[1]); out.add(c[2])
-            }
-        }
-        val h = 0.5f
-        fun v(x: Float, y: Float, z: Float) = floatArrayOf(x, y, z)
-        quad(arrayOf(v(-h, 1f, -h), v(-h, 1f, h), v(h, 1f, h), v(h, 1f, -h)), v(0f, 1f, 0f), palette[0])
-        quad(arrayOf(v(-h, 0f, -h), v(h, 0f, -h), v(h, 0f, h), v(-h, 0f, h)), v(0f, -1f, 0f), palette[1])
-        quad(arrayOf(v(h, 0f, -h), v(h, 1f, -h), v(h, 1f, h), v(h, 0f, h)), v(1f, 0f, 0f), palette[2])
-        quad(arrayOf(v(-h, 0f, -h), v(-h, 0f, h), v(-h, 1f, h), v(-h, 1f, -h)), v(-1f, 0f, 0f), palette[3])
-        quad(arrayOf(v(-h, 0f, h), v(h, 0f, h), v(h, 1f, h), v(-h, 1f, h)), v(0f, 0f, 1f), palette[4])
-        quad(arrayOf(v(-h, 0f, -h), v(-h, 1f, -h), v(h, 1f, -h), v(h, 0f, -h)), v(0f, 0f, -1f), palette[1])
-        return Mesh(out.toArray())
     }
 }

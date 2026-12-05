@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId = "com.arbook.viewer"
-        minSdk = 24
+        minSdk = 31
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {
@@ -27,11 +27,6 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
-    }
-
-    // ویدیوها باید بدون فشرده‌سازی در APK بمانند تا MediaPlayer بتواند از assets بخواند
-    androidResources {
-        noCompress.addAll(listOf("mp4", "obj"))
     }
 }
 
